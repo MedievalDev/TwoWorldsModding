@@ -135,6 +135,10 @@ TIPS:
     "wiz_next": "Next >>",
     "wiz_back": "<< Back",
     "wiz_finish": "Start!",
+    "editor_reference": "Editor Reference",
+    "ref_keys": "Keys", "ref_guides": "Guides",
+    "ref_search": "Search:", "ref_no_guide": "Guide file not found:",
+    "keybar_title": "Editor keys",
   },
   "de": {
     "title": "TW Editor CMD Injector",
@@ -241,6 +245,10 @@ TIPPS:
     "wiz_next": "Weiter >>",
     "wiz_back": "<< Zurueck",
     "wiz_finish": "Los!",
+    "editor_reference": "Editor-Referenz",
+    "ref_keys": "Tasten", "ref_guides": "Anleitungen",
+    "ref_search": "Suche:", "ref_no_guide": "Anleitung nicht gefunden:",
+    "keybar_title": "Editor-Tasten",
   },
 }
 
@@ -810,6 +818,72 @@ ACCENT = "#e94560"
 GREEN = "#4ecca3"
 GRAY = "#aaa"
 WARN = "#ffaa00"
+
+
+# ============================================================
+# EDITOR KEY REFERENCE + GUIDES
+# ============================================================
+# Hotkeys from the TW1 editor beginner guide, grouped by mode. The user
+# picks the mode manually - the tool cannot read the editor's live mode.
+# Each entry: (key, english, german).
+EDITOR_KEYS = {
+    "object": [
+        ("Numpad 5", "Select object under cursor", "Objekt unter Cursor waehlen"),
+        ("Numpad +", "Raise (move up)", "Anheben"),
+        ("Numpad -", "Lower (move down)", "Absenken"),
+        ("Numpad 7 / 9", "Move left / right", "Nach links / rechts"),
+        ("Numpad 1 / 3", "Move forward / back", "Vor / zurueck"),
+        ("Numpad / *", "Rotate X axis", "X-Achse drehen"),
+        ("Numpad 4 / 6", "Rotate Y axis", "Y-Achse drehen"),
+        ("Numpad 8 / 2", "Rotate Z axis", "Z-Achse drehen"),
+        ("Numpad Del", "Deselect object", "Objekt abwaehlen"),
+        ("Shift + LMB", "Delete highlighted object", "Markiertes Objekt loeschen"),
+    ],
+    "terrain": [
+        ("LMB + drag", "Raise terrain", "Terrain anheben"),
+        ("Shift + LMB", "Lower terrain", "Terrain absenken"),
+        ("Numpad 0", "Switch brush density", "Pinsel-Dichte wechseln"),
+        ("Numpad 1", "Switch brush shape", "Pinsel-Form wechseln"),
+        ("Ctrl + R", "Toggle random brush", "Zufalls-Pinsel umschalten"),
+        ("Ctrl + G", "Toggle texture grid", "Textur-Gitter umschalten"),
+    ],
+    "camera": [
+        ("Arrow keys", "Move camera over terrain", "Kamera bewegen"),
+        ("Page Up / Down", "Zoom in / out", "Rein / raus zoomen"),
+        ("Numpad .", "Rotate the whole scene", "Ganze Szene drehen"),
+        ("Alt + H", "Hero & camera (play view)", "Held- & Kameraansicht"),
+    ],
+    "global": [
+        ("NumLock ON", "Required for all NumPad keys", "Fuer alle NumPad-Tasten noetig"),
+        ("Ctrl + S", "Save current level", "Level speichern"),
+        ("Ctrl + Z", "Undo", "Rueckgaengig"),
+        ("Ctrl + A", "Set all hold texture", "Alle Hold-Textur setzen"),
+        ("Ctrl + H", "Clear all hold texture", "Hold-Textur loeschen"),
+        ("Ctrl + U", "Unlock all vertexes", "Alle Vertices entsperren"),
+    ],
+}
+KEY_MODES = [
+    ("object", "Object", "Objekt"),
+    ("terrain", "Terrain", "Terrain"),
+    ("camera", "Camera", "Kamera"),
+    ("global", "Global", "Global"),
+]
+
+HERE_DIR = os.path.dirname(os.path.abspath(__file__))
+GUIDES_DIR = os.path.join(HERE_DIR, "guides")
+# (id, english title, german title, {lang: filename})
+GUIDE_FILES = [
+    ("beginner", "Beginner Guide", "Einsteiger-Anleitung",
+     {"en": "editor_beginner_guide_en.txt", "de": "editor_beginner_guide_de.txt"}),
+    ("dungeon1", "Dungeon Guide 1", "Dungeon-Anleitung 1",
+     {"en": "dungeon_guide_part1_en.txt", "de": "dungeon_guide_part1_de.txt"}),
+    ("dungeon2", "Dungeon Guide 2", "Dungeon-Anleitung 2",
+     {"en": "dungeon_guide_part2_en.txt", "de": "dungeon_guide_part2_de.txt"}),
+    ("map2mod", "Map to Mod", "Map zu Mod",
+     {"en": "map_to_mod_guide_en.txt", "de": "map_to_mod_guide_de.txt"}),
+    ("commands", "Command Reference", "Befehls-Referenz",
+     {"en": "TW1_EDITOR_COMMAND_GUIDE.md", "de": "TW1_EDITOR_COMMAND_GUIDE.md"}),
+]
 
 
 # ============================================================
@@ -1711,6 +1785,134 @@ class SettingsWindow(tk.Toplevel):
 # ============================================================
 # MAIN APP
 # ============================================================
+class ReferenceWindow(tk.Toplevel):
+    """Editor key reference + searchable guide viewer."""
+
+    def __init__(self, parent, start="keys"):
+        super().__init__(parent)
+        self.title(T("editor_reference"))
+        self.configure(bg=BG)
+        self.geometry("720x600")
+        self.attributes("-topmost", True)
+
+        tabs = tk.Frame(self, bg=BG)
+        tabs.pack(fill=tk.X, padx=8, pady=(8, 0))
+        self.body = tk.Frame(self, bg=BG)
+        self.body.pack(fill=tk.BOTH, expand=True, padx=8, pady=8)
+        self._tab_btns = {}
+        for key, label in (("keys", T("ref_keys")), ("guides", T("ref_guides"))):
+            b = tk.Button(tabs, text=label, font=("Segoe UI", 10, "bold"),
+                          bg=BG2, fg=FG, bd=0, padx=18, pady=6, cursor="hand2",
+                          command=lambda k=key: self._show(k))
+            b.pack(side=tk.LEFT, padx=(0, 4))
+            self._tab_btns[key] = b
+        self._show(start)
+
+    def _show(self, which):
+        for k, b in self._tab_btns.items():
+            b.configure(bg=ACCENT if k == which else BG2)
+        for c in self.body.winfo_children():
+            c.destroy()
+        (self._keys if which == "keys" else self._guides)()
+
+    # -- keys tab -------------------------------------------------------
+    def _keys(self):
+        lang = App.current_lang
+        bar = tk.Frame(self.body, bg=BG)
+        bar.pack(fill=tk.X, pady=(0, 6))
+        self._mode = tk.StringVar(value="object")
+        for mid, en, de in KEY_MODES:
+            tk.Radiobutton(bar, text=(de if lang == "de" else en), value=mid,
+                           variable=self._mode, command=self._fill_keys,
+                           indicatoron=False, font=("Segoe UI", 9, "bold"),
+                           bg=BG2, fg=FG, selectcolor=ACCENT, bd=0,
+                           padx=14, pady=5, cursor="hand2").pack(side=tk.LEFT, padx=(0, 3))
+        self._keys_area = tk.Frame(self.body, bg=BG)
+        self._keys_area.pack(fill=tk.BOTH, expand=True)
+        self._fill_keys()
+
+    def _fill_keys(self):
+        for c in self._keys_area.winfo_children():
+            c.destroy()
+        lang = App.current_lang
+        for key, en, de in EDITOR_KEYS[self._mode.get()]:
+            row = tk.Frame(self._keys_area, bg=BG2)
+            row.pack(fill=tk.X, pady=1)
+            tk.Label(row, text=key, font=("Consolas", 11, "bold"), bg=BG2,
+                     fg=WARN, width=16, anchor="w").pack(side=tk.LEFT, padx=(8, 4), pady=3)
+            tk.Label(row, text=(de if lang == "de" else en), font=("Segoe UI", 10),
+                     bg=BG2, fg=FG, anchor="w").pack(side=tk.LEFT, fill=tk.X, expand=True)
+
+    # -- guides tab -----------------------------------------------------
+    def _guides(self):
+        lang = App.current_lang
+        top = tk.Frame(self.body, bg=BG)
+        top.pack(fill=tk.X, pady=(0, 6))
+        self._guide = tk.StringVar(value=GUIDE_FILES[0][0])
+        for gid, en, de, files in GUIDE_FILES:
+            tk.Radiobutton(top, text=(de if lang == "de" else en), value=gid,
+                           variable=self._guide, command=self._load_guide,
+                           indicatoron=False, font=("Segoe UI", 8, "bold"),
+                           bg=BG2, fg=FG, selectcolor=ACCENT, bd=0,
+                           padx=8, pady=4, cursor="hand2").pack(side=tk.LEFT, padx=(0, 3))
+        sf = tk.Frame(self.body, bg=BG)
+        sf.pack(fill=tk.X, pady=(0, 4))
+        tk.Label(sf, text=T("ref_search"), font=("Segoe UI", 9), bg=BG, fg=FG
+                 ).pack(side=tk.LEFT)
+        self._search = tk.Entry(sf, font=("Segoe UI", 9), bg=BG2, fg=FG,
+                                insertbackground=FG, bd=0)
+        self._search.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=6, ipady=3)
+        self._search.bind("<Return>", lambda e: self._do_search())
+        tk.Button(sf, text=">>", font=("Segoe UI", 9), bg=ACCENT, fg=FG,
+                  bd=0, padx=10, cursor="hand2", command=self._do_search
+                  ).pack(side=tk.LEFT)
+        tw = tk.Frame(self.body, bg=BG)
+        tw.pack(fill=tk.BOTH, expand=True)
+        sb = tk.Scrollbar(tw)
+        sb.pack(side=tk.RIGHT, fill=tk.Y)
+        self._text = tk.Text(tw, wrap="word", font=("Consolas", 10), bg=BG2,
+                             fg=FG, insertbackground=FG, bd=0, padx=10, pady=8,
+                             yscrollcommand=sb.set)
+        self._text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        sb.config(command=self._text.yview)
+        self._text.tag_configure("hit", background=ACCENT, foreground="white")
+        self._load_guide()
+
+    def _load_guide(self):
+        gid = self._guide.get()
+        entry = next(g for g in GUIDE_FILES if g[0] == gid)
+        lang = App.current_lang
+        fname = entry[3].get(lang) or entry[3]["en"]
+        path = os.path.join(GUIDES_DIR, fname)
+        self._text.config(state="normal")
+        self._text.delete("1.0", "end")
+        try:
+            with open(path, "r", encoding="utf-8", errors="replace") as fh:
+                self._text.insert("1.0", fh.read())
+        except OSError:
+            self._text.insert("1.0", T("ref_no_guide") + " " + fname)
+        self._text.config(state="disabled")
+        self._text.yview_moveto(0)
+
+    def _do_search(self):
+        needle = self._search.get().strip()
+        self._text.tag_remove("hit", "1.0", "end")
+        if not needle:
+            return
+        idx = "1.0"
+        first = None
+        while True:
+            idx = self._text.search(needle, idx, nocase=True, stopindex="end")
+            if not idx:
+                break
+            end = f"{idx}+{len(needle)}c"
+            self._text.tag_add("hit", idx, end)
+            first = first or idx
+            idx = end
+        if first:
+            self._text.see(first)
+
+
 class App:
     current_lang = "en"
 
@@ -1927,6 +2129,8 @@ class App:
 
         hm = tk.Menu(mb, tearoff=0, bg=BG2, fg=FG, activebackground=ACCENT, font=("Segoe UI", 9))
         hm.add_command(label=T("guide"), command=self._help)
+        hm.add_command(label=T("editor_reference"),
+                      command=lambda: ReferenceWindow(self.root))
         hm.add_command(label=T("about_title"),
                       command=lambda: messagebox.showinfo(T("about_title"), T("about_text"), parent=self.root))
         mb.add_cascade(label=T("help_menu"), menu=hm)
@@ -1976,6 +2180,7 @@ class App:
 
         # Button scroll area
         bc = tk.Frame(self.root, bg=BG)
+        self._bc = bc
         bc.pack(fill=tk.BOTH, expand=True, padx=5, pady=(0, 5))
         self.canvas = tk.Canvas(bc, bg=BG, highlightthickness=0)
         self.scrollbar = tk.Scrollbar(bc, orient="vertical", command=self.canvas.yview)
@@ -1989,10 +2194,65 @@ class App:
         self.canvas.bind_all("<MouseWheel>",
                              lambda e: self.canvas.yview_scroll(int(-1 * (e.delta / 120)), "units"))
 
+        # ---- collapsible editor key strip (bottom) ----
+        self.keybar_open = tk.BooleanVar(value=False)
+        self.key_mode = tk.StringVar(value="object")
+        self.keybar = tk.Frame(self.root, bg=BG3)
+        self.keybar.pack(side=tk.BOTTOM, fill=tk.X, before=self._bc)
+        hdr = tk.Frame(self.keybar, bg=BG3)
+        hdr.pack(fill=tk.X)
+        self.keybar_btn = tk.Button(
+            hdr, text="\u25B8 " + T("keybar_title"), font=("Segoe UI", 8, "bold"),
+            bg=BG3, fg=FG, bd=0, anchor="w", cursor="hand2",
+            command=self._toggle_keybar)
+        self.keybar_btn.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=4, pady=2)
+        tk.Button(hdr, text="?", font=("Segoe UI", 8, "bold"), bg=BG3, fg=WARN,
+                  bd=0, padx=6, cursor="hand2",
+                  command=lambda: ReferenceWindow(self.root)).pack(side=tk.RIGHT, padx=2)
+        self.keybar_modes = tk.Frame(self.keybar, bg=BG3)
+        self.keybar_list = tk.Frame(self.keybar, bg=BG)
+
+    def _toggle_keybar(self):
+        self.keybar_open.set(not self.keybar_open.get())
+        if self.keybar_open.get():
+            self.keybar_btn.config(text="\u25BE " + T("keybar_title"))
+            self.keybar_modes.pack(fill=tk.X)
+            self.keybar_list.pack(fill=tk.X)
+            for c in self.keybar_modes.winfo_children():
+                c.destroy()
+            lang = App.current_lang
+            for mid, en, de in KEY_MODES:
+                tk.Radiobutton(self.keybar_modes, text=(de if lang == "de" else en),
+                               value=mid, variable=self.key_mode,
+                               command=self._fill_keybar, indicatoron=False,
+                               font=("Segoe UI", 7, "bold"), bg=BG2, fg=FG,
+                               selectcolor=ACCENT, bd=0, padx=6, pady=2,
+                               cursor="hand2").pack(side=tk.LEFT, padx=1, pady=1)
+            self._fill_keybar()
+        else:
+            self.keybar_btn.config(text="\u25B8 " + T("keybar_title"))
+            self.keybar_modes.pack_forget()
+            self.keybar_list.pack_forget()
+        self._resize()
+
+    def _fill_keybar(self):
+        for c in self.keybar_list.winfo_children():
+            c.destroy()
+        lang = App.current_lang
+        for key, en, de in EDITOR_KEYS[self.key_mode.get()]:
+            row = tk.Frame(self.keybar_list, bg=BG)
+            row.pack(fill=tk.X)
+            tk.Label(row, text=key, font=("Consolas", 8, "bold"), bg=BG, fg=WARN,
+                     width=13, anchor="w").pack(side=tk.LEFT, padx=(6, 2))
+            tk.Label(row, text=(de if lang == "de" else en), font=("Segoe UI", 8),
+                     bg=BG, fg=FG, anchor="w").pack(side=tk.LEFT, fill=tk.X, expand=True)
+        self._resize()
+
     def _resize(self):
         self.root.update_idletasks()
         max_h = int(self.root.winfo_screenheight() * 0.6)
-        need = 140 + self.btn_frame.winfo_reqheight()
+        kb = self.keybar.winfo_reqheight() if hasattr(self, "keybar") else 0
+        need = 140 + self.btn_frame.winfo_reqheight() + kb
         h = max(min(need, max_h), 150)
         if need > max_h:
             self.scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
